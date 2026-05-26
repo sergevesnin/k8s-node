@@ -1,0 +1,201 @@
+{{- if eq .Values.kind "Deployment" }}
+{{- $exporterAuthSecret := .Values.pgbouncerExporter.auth.existingSecret | default "" -}}
+{{- $adminSecretName := .Values.config.existingAdminSecret | default (printf "%s-secret" (include "pgbouncer.fullname" .)) -}}
+{{- $exporterSecretName := ternary $exporterAuthSecret $adminSecretName (ne $exporterAuthSecret "") -}}
+{{- $exporterUserKey := ternary (.Values.pgbouncerExporter.auth.userKey | default "adminUser") (.Values.config.adminUserKey | default "adminUser") (ne $exporterAuthSecret "") -}}
+{{- $exporterPasswordKey := ternary (.Values.pgbouncerExporter.auth.passwordKey | default "adminPassword") (.Values.config.adminPasswordKey | default "adminPassword") (ne $exporterAuthSecret "") -}}
+apiVersion: {{ template "deployment.apiVersion" . }}
+kind: Deployment
+metadata:
+  name: {{ include "pgbouncer.fullname" . }}
+  labels:
+    {{- include "pgbouncer.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  {{ if .Values.updateStrategy -}}
+  strategy: {{ .Values.updateStrategy | toYaml | trimSuffix "\n" | nindent 4 }}
+  {{ end -}}
+  {{ if .Values.minReadySeconds -}}
+  minReadySeconds: {{ .Values.minReadySeconds }}
+  {{ end -}}
+  selector:
+    matchLabels:
+      {{- include "pgbouncer.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pgbouncer.selectorLabels" . | nindent 8 }}
+        {{- if .Values.podLabels }}
+        {{- range $key, $value := .Values.podLabels }}
+        {{ $key }}: {{ $value | quote }}
+        {{- end -}}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/userlist: {{ include (print $.Template.BasePath "/userlist-secret.yaml") . | sha256sum }}
+        checksum/adminsecret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.pgbouncerExporter.enabled }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.pgbouncerExporter.servicePort }}"
+        prometheus.io/path: "/metrics"
+        {{- end }}
+        {{- range $key, $value := .Values.podAnnotations }}
+        {{ $key }}: {{ $value | quote }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ template "pgbouncer.serviceAccountName" . }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{ if .Values.nodeSelector -}}
+      nodeSelector: {{ toYaml .Values.nodeSelector | trimSuffix "\n" | nindent 8 }}
+      {{ end -}}
+      {{ if .Values.tolerations -}}
+      tolerations: {{ toYaml .Values.tolerations | trimSuffix "\n" | nindent 6 }}
+      {{ end -}}
+      {{ if .Values.affinity -}}
+      affinity: {{ toYaml .Values.affinity | trimSuffix "\n" | nindent 8 }}
+      {{ end -}}
+      {{ if .Values.priorityClassName -}}
+      priorityClassName: {{ .Values.priorityClassName }}
+      {{ end -}}
+      {{ if .Values.runtimeClassName -}}
+      runtimeClassName: {{ .Values.runtimeClassName }}
+      {{ end -}}
+
+      {{- /* Combine global and exporter-specific imagePullSecrets */}}
+      {{- $allPullSecrets := .Values.imagePullSecrets | default list -}}
+      {{- if and .Values.pgbouncerExporter.enabled .Values.pgbouncerExporter.imagePullSecrets -}}
+        {{- $exporterPullSecrets := .Values.pgbouncerExporter.imagePullSecrets | default list -}}
+        {{- $allPullSecrets = concat $allPullSecrets $exporterPullSecrets -}}
+      {{- end -}}
+
+      {{- /* De-duplicate secrets by name */}}
+      {{- $uniquePullSecrets := list -}}
+      {{- $seenSecretNames := dict -}}
+      {{- range $allPullSecrets -}}
+        {{- if .name -}} {{/* Ensure item is a map with a 'name' key to avoid errors with malformed entries */}}
+          {{- if not (hasKey $seenSecretNames .name) -}}
+            {{- $uniquePullSecrets = append $uniquePullSecrets . -}}
+            {{- $_ := set $seenSecretNames .name true -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+
+      {{- if $uniquePullSecrets }}
+      imagePullSecrets: {{- toYaml $uniquePullSecrets | nindent 8 }}
+      {{- end }}
+
+      {{- if .Values.shareProcessNamespace }}
+      shareProcessNamespace: true
+      {{- end }}
+
+      {{ if .Values.extraInitContainers -}}
+      initContainers: {{ toYaml .Values.extraInitContainers | trimSuffix "\n" | nindent 6 }}
+      {{ end -}}
+      containers:
+      - name: pgbouncer
+        image: {{ template "pgbouncer.image" . }}
+        {{- if .Values.command }}
+        command:
+        {{ toYaml .Values.command | nindent 10 }}
+        {{- end }}
+        {{- if .Values.args }}
+        args:
+        {{ toYaml .Values.args | nindent 10 }}
+        {{- end }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        {{- if .Values.lifecycle }}
+        lifecycle: {{ toYaml .Values.lifecycle | trimSuffix "\n" | nindent 10 }}
+        {{- end }}
+        {{- if .Values.extraEnvs }}
+        env:
+        {{ toYaml .Values.extraEnvs | trimSuffix "\n" | nindent 10 }}
+        {{- end }}
+        ports:
+        - name: psql
+          containerPort: 5432
+          protocol: TCP
+        readinessProbe:
+          tcpSocket:
+            port: 5432
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        livenessProbe:
+          tcpSocket:
+            port: 5432
+          initialDelaySeconds: 60
+          periodSeconds: 10
+        {{- if .Values.resources }}
+        resources: {{ toYaml .Values.resources | trimSuffix "\n" | nindent 10 }}
+        {{- end }}
+        {{- if .Values.securityContext }}
+        securityContext: {{ toYaml .Values.securityContext | trimSuffix "\n" | nindent 10 }}
+        {{- end }}
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: config
+          mountPath: /etc/pgbouncer/
+        - name: userlist
+          mountPath: /etc/userlist/
+        {{- if .Values.extraVolumeMounts -}}
+        {{ toYaml .Values.extraVolumeMounts | trimSuffix "\n" | nindent 8 }}
+        {{- end }}
+      {{- if .Values.pgbouncerExporter.enabled }}
+      - name: exporter
+        image: {{ template "pgbouncer.exporterImage" . }}
+        imagePullPolicy: {{ .Values.pgbouncerExporter.image.pullPolicy }}
+        args:
+        - --web.listen-address=:{{ .Values.pgbouncerExporter.servicePort }}
+        - --web.telemetry-path=/metrics
+        - --log.level={{ .Values.pgbouncerExporter.log.level }}
+        - --log.format={{ .Values.pgbouncerExporter.log.format }}
+        - --pgBouncer.connectionString=postgres://{{ .Values.pgbouncerExporter.host }}:{{ .Values.pgbouncerExporter.port }}/{{ .Values.pgbouncerExporter.database }}?sslmode={{ .Values.pgbouncerExporter.sslmode }}&connect_timeout={{ .Values.pgbouncerExporter.connect_timeout }}
+        env:
+        - name: PGBOUNCER_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ $exporterSecretName }}
+              key: {{ $exporterUserKey }}
+        - name: PGBOUNCER_PASS
+          valueFrom:
+            secretKeyRef:
+              name: {{ $exporterSecretName }}
+              key: {{ $exporterPasswordKey }}
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: {{ $exporterSecretName }}
+              key: {{ $exporterUserKey }}
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $exporterSecretName }}
+              key: {{ $exporterPasswordKey }}
+        {{- if .Values.pgbouncerExporter.resources }}
+        resources: {{ toYaml .Values.pgbouncerExporter.resources | trimSuffix "\n" | nindent 10 }}
+        {{- end }}
+        {{- if .Values.securityContext }}
+        securityContext: {{ toYaml .Values.pgbouncerExporter.securityContext | trimSuffix "\n" | nindent 10 }}
+        {{- end }}
+        ports:
+        - name: exporter
+          containerPort: {{ .Values.pgbouncerExporter.servicePort }}
+          protocol: TCP
+      {{- end }}
+      {{ if .Values.extraContainers -}}
+      {{ toYaml .Values.extraContainers | trimSuffix "\n" | indent 6 | trimPrefix "      " }}
+      {{ end -}}
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: config
+        configMap:
+          name: {{ template "pgbouncer.fullname" . }}-configmap
+      - name: userlist
+        secret:
+          secretName: {{ .Values.config.existingUserlistSecret | default (printf "%s-userlist-secret" (include "pgbouncer.fullname" .)) }}
+      {{- if .Values.extraVolumes -}}
+      {{ toYaml .Values.extraVolumes | trimSuffix "\n" | nindent 6 }}
+      {{ end -}}
+{{- end }}

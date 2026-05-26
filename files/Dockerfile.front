@@ -1,0 +1,22 @@
+FROM repo-docker.btlz-api.ru/repository/base/node:23-alpine AS dependencies
+WORKDIR /app
+COPY ./front/package*.json .
+RUN npm install --include=dev
+
+
+FROM repo-docker.btlz-api.ru/repository/base/node:23-alpine AS builder
+WORKDIR /app
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY ./front/. .
+RUN npm run build
+
+
+FROM repo-docker.btlz-api.ru/repository/base/node:23-alpine AS prod
+WORKDIR /app
+COPY --from=dependencies /app/package.json ./package.json
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/.next ./.next
+COPY --from=builder /app/.env.production ./.env.production
+COPY --from=builder /app/next.config.ts ./next.config.ts
+CMD ["npm", "run", "start"]

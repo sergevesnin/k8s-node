@@ -1,0 +1,219 @@
+name: mp-${SERVER_NAME}
+
+networks:
+  #Сеть для общения nginx и api
+  mp-api-net:
+
+volumes:
+  mp-redis-data:
+    # Определяем том для хранения данных Redis
+
+services:
+  redis:
+    hostname: mp-${SERVER_NAME}-redis
+    image: redis:latest
+
+    expose:
+      - '${REDIS_PORT}'
+
+    networks:
+      - mp-api-net
+
+    command: >
+      sh -c '
+        mkdir -p /usr/local/etc/redis &&
+        echo "bind 0.0.0.0" > /usr/local/etc/redis/redis.conf &&
+        echo "requirepass $REDIS_PASSWORD" >> /usr/local/etc/redis/redis.conf &&
+        echo "appendonly yes" >> /usr/local/etc/redis/redis.conf &&
+        echo "appendfsync everysec" >> /usr/local/etc/redis/redis.conf &&
+        echo "user default on nopass ~* +@all" > /usr/local/etc/redis/users.acl &&
+        echo "user $REDIS_USER on >$REDIS_USER_PASSWORD ~* +@all" >> /usr/local/etc/redis/users.acl &&
+        redis-server /usr/local/etc/redis/redis.conf --aclfile /usr/local/etc/redis/users.acl
+      '
+
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', '$REDIS_PASSWORD', 'ping']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2048M
+        reservations:
+          cpus: '1.0'
+          memory: 1024M
+
+    tty: true
+
+    stdin_open: true
+
+    volumes:
+      - mp-redis-data:/data
+
+    restart: unless-stopped
+
+  cli:
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.back
+      target: prod
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: cli
+
+    networks:
+      - mp-api-net
+
+    depends_on:
+      - redis
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: 'tail -f /dev/null'
+
+    stop_grace_period: 0s
+
+    restart: unless-stopped
+
+  migrations:
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.back
+      target: prod
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: migrations
+
+    networks:
+      - mp-api-net
+
+    depends_on:
+      - redis
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'USE_NATS_PROXY=false node cli service:appMigrations latest'"
+
+  c-nats-listeners:
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.back
+      target: prod
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: c-nats-listeners
+
+    networks:
+      - mp-api-net
+
+    depends_on:
+      - redis
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/cNatsListeners.js'"
+    restart: unless-stopped
+
+  wb-positions-listeners:
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.back
+      target: prod
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: wb-positions-listeners
+
+    networks:
+      - mp-api-net
+
+    depends_on:
+      - redis
+
+    cpus: 0.3
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/wbSearchPositionsListeners.js'"
+
+    restart: unless-stopped
+
+  wb-positions-parser:
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.back
+      target: prod
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: wb-positions-parser
+
+    volumes:
+      - ./wbSearchParserInstances.json:/app/wbSearchParserInstances.json:ro
+
+    networks:
+      - mp-api-net
+
+    depends_on:
+      - redis
+
+    cpus: 0.3
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/wbSearchPositionsParser.js --max-threads ${WB_POSITIONS_PARSER_THREADS}'"
+
+    restart: unless-stopped

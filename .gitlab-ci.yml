@@ -1,0 +1,80 @@
+---
+spec:
+  inputs:
+    profile:
+      description: 'sl-instance, sl-main, mp-front'
+      type: string
+      default: 'sl-instance'
+    release:
+      description: 'namespace, release, SERVER_NAME'
+      type: string
+      default: 'sl-100'
+    database:
+      description: 'database, POSTGRES_HOST'
+      type: string
+      default: '10.0.2.30'
+    namespace:
+      description: 'sl-xxx, SERVER_NAME'
+      type: string
+      default: 'sl-100'      
+---
+
+
+variables:
+  ANSIBLE_FORCE_COLOR: "true"
+  RELEASE: $[[ inputs.release ]]
+  PG_HOST:  $[[ inputs.database ]]
+  PROFILE: $[[ inputs.profile ]]
+  NAMESPACE: $[[ inputs.namespace ]]
+workflow:
+  rules:
+    # Разрешить запуск только через веб-интерфейс или API
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+      when: always
+    # Запретить все остальные источники (push, merge_request_event, schedule, и т.д.)
+    - when: never
+
+
+ 
+stages:
+  - deploy
+before_script:
+  - apk add --no-cache openssl curl bash
+deploy-job:  
+  stage: deploy
+ # image: 
+ #   name: dtzar/helm-kubectl # Use a container image that has kubectl installed
+ #   entrypoint: [""]
+  script:
+  #  - sed -i  "s/SERVER_NAME/SERVER_NAME=${RELEASE}/g" ${PROFILE}/files/prod/.env
+  #  - sed -i  "s/PG_HOST/PG_HOST=${PG_HOST}/g" ${PROFILE}/files/prod/.env    
+  #  - cat ${PROFILE}/files/prod/.env
+    - cd "$PROFILE"/
+    - ls  files/prod/
+    - ./aes_crypt.sh decrypt  files/prod/secret.yaml.enc
+    - cd ..
+    - ls -al
+    - echo "Current kubectl context:"
+    - kubectl get namespace
+#    - kubectl get pods -n $NAMESPACE -o custom-columns=\
+#       NAME:.metadata.name,\
+#       NAMESPACE:.metadata.namespace,\
+#       CONTAINER:.spec.containers[*].name,\
+#       CPU_REQ:.spec.containers[*].resources.requests.cpu,\
+#       MEM_REQ:.spec.containers[*].resources.requests.memory,\
+#       CPU_LIM:.spec.containers[*].resources.limits.cpu,\
+#       MEM_LIM:.spec.containers[*].resources.limits.memory
+#    - kubectl describe pods -A
+
+
+#  - export KUBECONFIG=$KUBECONFIG
+# Select the correct cluster context
+  #  - helm lint "$RELEASE"/ 
+    - helm template "$RELEASE"  "$PROFILE"/
+    - helm upgrade --install  "$RELEASE" "$PROFILE"/ -n "$NAMESPACE"  --create-namespace
+    - helm ls -A --debug -d 
+    - kubectl    get pods -o wide -n "$NAMESPACE"
+ #   - kubectl get pods -n sl-100
+   # - helm install  ingress-controller ingress-nginx/ -n ingress-controller 
+   # -
+#     kubectl create secret docker-registry regcred --docker-server=repo-docker.btlz-api.ru --docker-username=develop --docker-password=xxx -n sl-100

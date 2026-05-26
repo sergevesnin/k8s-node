@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: sl-100-migration
+  namespace: sl-100
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: sl-100-migration
+          image: repo-docker.btlz-api.ru/repository/back/back:1998
+          command: [ "/bin/sh", "-c","USE_NATS_PROXY=false",  "/usr/local/bin/node /app/cli service:appMigrations latest"]  # or your migration command
+          env:
+            - name: PG_HOST
+              value: "10.0.2.30"
+            - name: APPLICATION_NAME
+              value: migration
+            - name: REDIS_HOST
+              value: redis
+          envFrom:
+            - configMapRef:
+                name: sl-100-configmap

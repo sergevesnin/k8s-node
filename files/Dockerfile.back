@@ -1,0 +1,17 @@
+# syntax=docker/dockerfile:1
+
+FROM repo-docker.btlz-api.ru/repository/back/node:22.14.0-alpine3.21 AS base
+
+WORKDIR /app
+COPY ./back/package*.json .
+RUN npm install --omit=dev
+
+
+FROM base as dev
+RUN npm install --include=dev
+
+FROM base as prod
+COPY ./back/jsconfig.json ./jsconfig.json
+COPY ./back/cli ./cli
+
+COPY ./back/src ./src

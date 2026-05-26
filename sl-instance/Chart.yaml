@@ -1,0 +1,70 @@
+apiVersion: v2
+name: sl-instance
+description: A Helm chart for Kubernetes
+
+# A chart can be either an 'application' or a 'library' chart.
+#
+# Application charts are a collection of templates that can be packaged into versioned archives
+# to be deployed.
+#
+# Library charts provide useful utilities or functions for the chart developer. They're included as
+# a dependency of application charts to inject those utilities and functions into the rendering
+# pipeline. Library charts do not define any templates and therefore cannot be deployed.
+type: application
+
+# This is the chart version. This version number should be incremented each time you make changes
+# to the chart and its templates, including the app version.
+# Versions are expected to follow Semantic Versioning (https://semver.org/)
+version: 0.1.0
+
+# This is the version number of the application being deployed. This version number should be
+# incremented each time you make changes to the application. Versions are not expected to
+# follow Semantic Versioning. They should reflect the version the application is using.
+# It is recommended to use it with quotes.
+appVersion: "1.16.0"
+dependencies:
+  - name: i-nats-listeners
+    condition: i-nats-listeners.enabled
+  - name: i-clients-migrations
+    condition: i-clients-migrations.enabled
+  - name: ss-loader
+    condition: ss-loader.enabled
+  - name: data-loader
+    condition: data-loader.enabled
+  - name: data-processor
+    condition: data-processor.enabled
+  - name: ozon-loader
+    condition: ozon-loader.enabled
+  - name: support-jobs
+    condition: support-jobs.enabled
+  - name: wb-loader
+    condition: wb-loader.enabled
+  - name: i-datasets-listeners
+    condition: i-datasets-listeners.enabled
+  - name: c-nats-listeners
+    condition: c-nats-listeners.enabled
+  - name: i-clients-listeners
+    condition: i-clients-listeners.enabled
+  - name: cli
+    condition: cli.enabled
+  - name: i-server-heartbeat
+    condition: i-server-heartbeat.enabled
+  - name: i-server-info
+    condition: i-server-info.enabled
+  - name: i-support-listeners
+    condition: i-support-listeners.enabled
+  - name: currencies-rates-parser
+    condition: currencies-rates-parser.enabled
+  - name: ss-updater
+    condition: ss-updater.enabled
+  - name: i-wb-unit-calc-worker
+    condition: i-wb-unit-calc-worker.enabled
+  - name: library
+    condition: library.enabled
+  
+  
+  
+  
+  
+  
+  

@@ -1,0 +1,31 @@
+name: mp-front
+
+networks:
+  #Сеть для общения nginx и api
+  mp-shared-net:
+    name: mp-shared-net
+    external: true
+
+services:
+  front:
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.front
+      target: prod
+
+    environment:
+      PORT: ${FRONTEND_PORT:-3000}
+
+    ports:
+      - '${FRONTEND_PORT:-3000}:3000'
+
+    networks:
+      - mp-shared-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: 5
+
+    restart: unless-stopped

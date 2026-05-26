@@ -1,0 +1,9 @@
+{
+  "name": "wb-plus",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev:server": "docker exec -it wb-plus-back-dev sh -c \"node src/server.js\""
+  }
+}

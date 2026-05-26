@@ -1,0 +1,435 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: ./kompose convert
+    kompose.version: 1.34.0 (cbf2835db)
+  labels:
+    io.kompose.service: c-nats-listeners
+  name: c-nats-listeners
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: c-nats-listeners
+  template:
+    metadata:
+      annotations:
+        kompose.cmd: ./kompose convert
+        kompose.version: 1.34.0 (cbf2835db)
+      labels:
+        io.kompose.service: c-nats-listeners
+    spec:
+      containers:
+        - args:
+            - /bin/sh
+            - -c
+            - node ./src/natsListeners/cNatsListeners.js
+          env:
+            - name: APPLICATION_NAME
+              value: c-nats-listeners
+            - name: CLIENTS_LIMIT
+              valueFrom:
+                configMapKeyRef:
+                  key: CLIENTS_LIMIT
+                  name: env
+            - name: CLIENTS_LIMIT
+              valueFrom:
+                configMapKeyRef:
+                  key: CLIENTS_LIMIT
+                  name: prod-env
+            - name: CLIENTS_SCHEMAS_SIZE_LIMIT
+              valueFrom:
+                configMapKeyRef:
+                  key: CLIENTS_SCHEMAS_SIZE_LIMIT
+                  name: env
+            - name: CLIENTS_SCHEMAS_SIZE_LIMIT
+              valueFrom:
+                configMapKeyRef:
+                  key: CLIENTS_SCHEMAS_SIZE_LIMIT
+                  name: prod-env
+            - name: CLIENT_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: CLIENT_URL
+                  name: env
+            - name: CLIENT_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: CLIENT_URL
+                  name: prod-env
+            - name: DATA_LOADER_CYCLE
+              valueFrom:
+                configMapKeyRef:
+                  key: DATA_LOADER_CYCLE
+                  name: env
+            - name: DATA_LOADER_CYCLE
+              valueFrom:
+                configMapKeyRef:
+                  key: DATA_LOADER_CYCLE
+                  name: prod-env
+            - name: DATA_LOADER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: DATA_LOADER_THREADS
+                  name: env
+            - name: DATA_LOADER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: DATA_LOADER_THREADS
+                  name: prod-env
+            - name: DATA_PROCESSOR_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: DATA_PROCESSOR_THREADS
+                  name: env
+            - name: DATA_PROCESSOR_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: DATA_PROCESSOR_THREADS
+                  name: prod-env
+            - name: ENV_NAME
+              valueFrom:
+                configMapKeyRef:
+                  key: ENV_NAME
+                  name: env
+            - name: ENV_NAME
+              valueFrom:
+                configMapKeyRef:
+                  key: ENV_NAME
+                  name: prod-env
+            - name: INTERNAL_API_PORT
+              valueFrom:
+                configMapKeyRef:
+                  key: INTERNAL_API_PORT
+                  name: env
+            - name: INTERNAL_API_PORT
+              valueFrom:
+                configMapKeyRef:
+                  key: INTERNAL_API_PORT
+                  name: prod-env
+            - name: INTERNAL_API_SERVICE_KEY
+              valueFrom:
+                configMapKeyRef:
+                  key: INTERNAL_API_SERVICE_KEY
+                  name: env
+            - name: INTERNAL_API_SERVICE_KEY
+              valueFrom:
+                configMapKeyRef:
+                  key: INTERNAL_API_SERVICE_KEY
+                  name: prod-env
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                configMapKeyRef:
+                  key: JWT_ACCESS_SECRET
+                  name: env
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                configMapKeyRef:
+                  key: JWT_ACCESS_SECRET
+                  name: prod-env
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                configMapKeyRef:
+                  key: JWT_REFRESH_SECRET
+                  name: env
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                configMapKeyRef:
+                  key: JWT_REFRESH_SECRET
+                  name: prod-env
+            - name: NATS_JETSTREAM_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  key: NATS_JETSTREAM_SERVERS
+                  name: env
+            - name: NATS_JETSTREAM_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  key: NATS_JETSTREAM_SERVERS
+                  name: prod-env
+            - name: NATS_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  key: NATS_SERVERS
+                  name: env
+            - name: NATS_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  key: NATS_SERVERS
+                  name: prod-env
+            - name: NEXT_PRIVATE_API_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: NEXT_PRIVATE_API_URL
+                  name: env
+            - name: NEXT_PRIVATE_API_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: NEXT_PRIVATE_API_URL
+                  name: prod-env
+            - name: NEXT_PUBLIC_API_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: NEXT_PUBLIC_API_URL
+                  name: env
+            - name: NEXT_PUBLIC_API_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: NEXT_PUBLIC_API_URL
+                  name: prod-env
+            - name: NEXT_PUBLIC_FRONTEND_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: NEXT_PUBLIC_FRONTEND_URL
+                  name: env
+            - name: NEXT_PUBLIC_FRONTEND_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: NEXT_PUBLIC_FRONTEND_URL
+                  name: prod-env
+            - name: OZON_LOADER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: OZON_LOADER_THREADS
+                  name: env
+            - name: OZON_LOADER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: OZON_LOADER_THREADS
+                  name: prod-env
+            - name: POSTGRES_CLIENT_USER_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_CLIENT_USER_PASSWORD
+                  name: env
+            - name: POSTGRES_CLIENT_USER_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_CLIENT_USER_PASSWORD
+                  name: prod-env
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_DB
+                  name: env
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_DB
+                  name: prod-env
+            - name: POSTGRES_HOST
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_HOST
+                  name: env
+            - name: POSTGRES_HOST
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_HOST
+                  name: prod-env
+            - name: POSTGRES_MAIN_USER_NAME
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_MAIN_USER_NAME
+                  name: env
+            - name: POSTGRES_MAIN_USER_NAME
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_MAIN_USER_NAME
+                  name: prod-env
+            - name: POSTGRES_MAIN_USER_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_MAIN_USER_PASSWORD
+                  name: env
+            - name: POSTGRES_MAIN_USER_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_MAIN_USER_PASSWORD
+                  name: prod-env
+            - name: POSTGRES_PORT
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_PORT
+                  name: env
+            - name: POSTGRES_PORT
+              valueFrom:
+                configMapKeyRef:
+                  key: POSTGRES_PORT
+                  name: prod-env
+            - name: REDIS_HOST
+              value: mp-prod-redis
+            - name: REDIS_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: REDIS_PASSWORD
+                  name: env
+            - name: REDIS_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: REDIS_PASSWORD
+                  name: prod-env
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  key: REDIS_PORT
+                  name: env
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  key: REDIS_PORT
+                  name: prod-env
+            - name: REDIS_USER
+              valueFrom:
+                configMapKeyRef:
+                  key: REDIS_USER
+                  name: env
+            - name: REDIS_USER
+              valueFrom:
+                configMapKeyRef:
+                  key: REDIS_USER
+                  name: prod-env
+            - name: REDIS_USER_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: REDIS_USER_PASSWORD
+                  name: env
+            - name: REDIS_USER_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: REDIS_USER_PASSWORD
+                  name: prod-env
+            - name: SERVER_NAME
+              valueFrom:
+                configMapKeyRef:
+                  key: SERVER_NAME
+                  name: env
+            - name: SERVER_NAME
+              valueFrom:
+                configMapKeyRef:
+                  key: SERVER_NAME
+                  name: prod-env
+            - name: SMTP_HOST
+              valueFrom:
+                configMapKeyRef:
+                  key: SMTP_HOST
+                  name: env
+            - name: SMTP_HOST
+              valueFrom:
+                configMapKeyRef:
+                  key: SMTP_HOST
+                  name: prod-env
+            - name: SMTP_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: SMTP_PASSWORD
+                  name: env
+            - name: SMTP_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  key: SMTP_PASSWORD
+                  name: prod-env
+            - name: SMTP_PORT
+              valueFrom:
+                configMapKeyRef:
+                  key: SMTP_PORT
+                  name: env
+            - name: SMTP_PORT
+              valueFrom:
+                configMapKeyRef:
+                  key: SMTP_PORT
+                  name: prod-env
+            - name: SMTP_USER
+              valueFrom:
+                configMapKeyRef:
+                  key: SMTP_USER
+                  name: env
+            - name: SMTP_USER
+              valueFrom:
+                configMapKeyRef:
+                  key: SMTP_USER
+                  name: prod-env
+            - name: SS_LOADER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: SS_LOADER_THREADS
+                  name: env
+            - name: SS_LOADER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: SS_LOADER_THREADS
+                  name: prod-env
+            - name: SS_UPDATER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: SS_UPDATER_THREADS
+                  name: env
+            - name: SS_UPDATER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: SS_UPDATER_THREADS
+                  name: prod-env
+            - name: USE_NATS_PROXY
+              valueFrom:
+                configMapKeyRef:
+                  key: USE_NATS_PROXY
+                  name: env
+            - name: USE_NATS_PROXY
+              valueFrom:
+                configMapKeyRef:
+                  key: USE_NATS_PROXY
+                  name: prod-env
+            - name: WB_CLUSTERS_PARSER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_CLUSTERS_PARSER_THREADS
+                  name: env
+            - name: WB_CLUSTERS_PARSER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_CLUSTERS_PARSER_THREADS
+                  name: prod-env
+            - name: WB_LOADER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_LOADER_THREADS
+                  name: env
+            - name: WB_LOADER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_LOADER_THREADS
+                  name: prod-env
+            - name: WB_PLUS_WEB_APP_EMAIL
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_PLUS_WEB_APP_EMAIL
+                  name: env
+            - name: WB_PLUS_WEB_APP_EMAIL
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_PLUS_WEB_APP_EMAIL
+                  name: prod-env
+            - name: WB_PLUS_WEB_APP_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_PLUS_WEB_APP_URL
+                  name: env
+            - name: WB_PLUS_WEB_APP_URL
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_PLUS_WEB_APP_URL
+                  name: prod-env
+            - name: WB_POSITIONS_PARSER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_POSITIONS_PARSER_THREADS
+                  name: env
+            - name: WB_POSITIONS_PARSER_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  key: WB_POSITIONS_PARSER_THREADS
+                  name: prod-env
+          image: repo-docker.btlz-api.ru/repository/back/back:600
+          name: mp-prod-c-nats-listeners
+      restartPolicy: Always

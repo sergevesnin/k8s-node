@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name:  wbloader
+  namespace: {{ .Release.Name }}
+data:
+  wbloader.json: |
+    {
+    "wbSearchTexts": {
+        "concurrency": 10
+    },
+    "wbSales": {
+        "concurrency": 4
+    },
+    "wbOrders": {
+        "concurrency": 4
+    },
+    "wbReports": {
+        "concurrency": 4
+    },
+    "wbAnalyticsByPeriod": {
+        "concurrency": 5,
+        "nmIdsChunksSize": 1000
+    }
+    }

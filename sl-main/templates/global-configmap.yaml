@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-configmap
+  namespace: {{ .Release.Name }}
+data:
+{{- $file := .Files.Get "files/prod/.env" }}
+{{- range $line := splitList "\n" $file }}
+  {{- /* Skip empty lines and comments */ -}}
+  {{- if and $line (not (hasPrefix "#" $line)) }}
+    {{- $parts := split "=" $line }}
+    {{- $key := $parts._0 | trim }}
+    {{- $value := $parts._1 | trim }}
+    {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}

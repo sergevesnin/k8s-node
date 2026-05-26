@@ -1,0 +1,161 @@
+name: mp
+
+volumes:
+  mp-redis-data:
+    # Определяем том для хранения данных Redis
+
+x-mp-back-default:
+  environment: &mp-back-env
+    ENV_TYPE: ${ENV_TYPE}
+    PG_DB_NAME: ${POSTGRES_DB}
+    PG_MAIN_USER_NAME: ${POSTGRES_MAIN_USER_NAME}
+    PG_MAIN_USER_PASSWORD: ${POSTGRES_MAIN_USER_PASSWORD}
+    PG_CLIENT_USER_PASSWORD: ${POSTGRES_CLIENT_USER_PASSWORD}
+    REDIS_HOST: '127.0.0.1'
+    REDIS_PORT: ${REDIS_PORT}
+    REDIS_USER: ${REDIS_USER}
+    REDIS_USER_PASSWORD: ${REDIS_USER_PASSWORD}
+
+    NATS_SERVERS: ${NATS_SERVERS}
+    NATS_JETSTREAM_SERVERS: ${NATS_JETSTREAM_SERVERS}
+    USE_NATS_PROXY: ${USE_NATS_PROXY}
+
+    SERVER_NAME: ${SERVER_NAME}
+
+services:
+  redis:
+    network_mode: 'host'
+    image: redis:latest
+
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - REDIS_USER=${REDIS_USER}
+      - REDIS_USER_PASSWORD=${REDIS_USER_PASSWORD}
+
+    command: >
+      sh -c '
+        mkdir -p /usr/local/etc/redis &&
+        echo "bind 0.0.0.0" > /usr/local/etc/redis/redis.conf &&
+        echo "requirepass $REDIS_PASSWORD" >> /usr/local/etc/redis/redis.conf &&
+        echo "appendonly yes" >> /usr/local/etc/redis/redis.conf &&
+        echo "appendfsync everysec" >> /usr/local/etc/redis/redis.conf &&
+        echo "user default on nopass ~* +@all" > /usr/local/etc/redis/users.acl &&
+        echo "user $REDIS_USER on >$REDIS_USER_PASSWORD ~* +@all" >> /usr/local/etc/redis/users.acl &&
+        redis-server /usr/local/etc/redis/redis.conf --aclfile /usr/local/etc/redis/users.acl
+      '
+
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', '$REDIS_PASSWORD', 'ping']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2048M
+        reservations:
+          cpus: '1.0'
+          memory: 1024M
+
+    tty: true
+
+    stdin_open: true
+
+    volumes:
+      - mp-redis-data:/data
+
+    restart: unless-stopped
+
+  cli:
+    network_mode: 'host'
+
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.mp-data-transfer
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      <<: *mp-back-env
+      APPLICATION_NAME: dt-cli
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: 'tail -f /dev/null'
+
+    stop_grace_period: 0s
+
+    restart: unless-stopped
+
+  dt-workers:
+    network_mode: 'host'
+
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.mp-data-transfer
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      <<: *mp-back-env
+      APPLICATION_NAME: dt-workers
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/clientsTransfer.js init --concurrency 4'"
+
+    restart: unless-stopped
+
+  dt-balancer:
+    network_mode: 'host'
+
+    build:
+      context: ..
+      dockerfile: config/Dockerfile.mp-data-transfer
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      <<: *mp-back-env
+      APPLICATION_NAME: dt-balancer
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/clientsBalancer/clientsBalancer.js init'"
+
+    restart: unless-stopped

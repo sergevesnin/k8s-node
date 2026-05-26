@@ -1,0 +1,24 @@
+{{- define "library.pdb" -}}
+{{- if .Values.podDisruptionBudget.enabled -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include ".Chart.Name.fullname" . }}
+  labels:
+    {{- include ".Chart.Name.labels" . | nindent 4 }}
+spec:
+  {{- if .Values.podDisruptionBudget.minAvailable }}
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  {{- else if .Values.podDisruptionBudget.maxUnavailable }}
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  {{- else }}
+  minAvailable: 1
+  {{- end }}
+  {{- if and (.Values.podDisruptionBudget.unhealthyPodEvictionPolicy) (semverCompare ">=1.27-0" .Capabilities.KubeVersion.GitVersion) }}
+  unhealthyPodEvictionPolicy: {{ .Values.podDisruptionBudget.unhealthyPodEvictionPolicy }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include ".Chart.Name.selectorLabels" . | nindent 6 }}
+{{- end }}
+{{- end }}

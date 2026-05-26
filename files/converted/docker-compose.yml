@@ -1,0 +1,877 @@
+name: mp-${SERVER_NAME}
+
+networks:
+  mp-shared-net:
+    name: mp-shared-net
+    external: true
+  mp-instance-net:
+
+volumes:
+  mp-redis-data:
+    # Определяем том для хранения данных Redis
+
+
+services:
+  redis:
+    container_name: mp-${SERVER_NAME}-redis
+    hostname: mp-${SERVER_NAME}-redis
+    image: redis:latest
+
+    expose:
+      -  2222
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    command: >
+      sh -c '
+        mkdir -p /usr/local/etc/redis &&
+        echo "bind 0.0.0.0" > /usr/local/etc/redis/redis.conf &&
+        echo "requirepass $REDIS_PASSWORD" >> /usr/local/etc/redis/redis.conf &&
+        echo "appendonly yes" >> /usr/local/etc/redis/redis.conf &&
+        echo "appendfsync everysec" >> /usr/local/etc/redis/redis.conf &&
+        echo "user default on nopass ~* +@all" > /usr/local/etc/redis/users.acl &&
+        echo "user $REDIS_USER on >$REDIS_USER_PASSWORD ~* +@all" >> /usr/local/etc/redis/users.acl &&
+        redis-server /usr/local/etc/redis/redis.conf --aclfile /usr/local/etc/redis/users.acl
+      '
+
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', '$REDIS_PASSWORD', 'ping']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2048M
+        reservations:
+          cpus: '1.0'
+          memory: 1024M
+
+    tty: true
+
+    stdin_open: true
+
+    volumes:
+      - mp-redis-data:/data
+
+    restart: unless-stopped
+
+
+
+
+  cli:
+    container_name: mp-${SERVER_NAME}-cli
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: cli
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      - redis
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: 'tail -f /dev/null'
+
+    stop_grace_period: 0s
+
+    restart: unless-stopped
+
+  migrations:
+    container_name: mp-${SERVER_NAME}-migrations
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: migrations
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      - redis
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'USE_NATS_PROXY=false node cli service:appMigrations latest'"
+
+  c-nats-listeners:
+    container_name: mp-${SERVER_NAME}-c-nats-listeners
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: c-nats-listeners
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      - redis
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/cNatsListeners.js'"
+    restart: unless-stopped
+
+  m-nats-listeners:
+    container_name: mp-${SERVER_NAME}-m-nats-listeners
+    profiles:
+      - sl-main
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: m-nats-listeners
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      - redis
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/mNatsListeners.js'"
+    restart: unless-stopped
+
+  api:
+    container_name: mp-${SERVER_NAME}-api
+    profiles:
+      - sl-main
+    hostname: mp-sl-api
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: api
+      PORT: 5000
+
+    ports:
+      - '5000:5000'
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      - redis
+
+    cpus: 1
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node cli service:appMigrations latest && node ./src/server.js'"
+
+    restart: unless-stopped
+
+  internal-api:
+    container_name: mp-${SERVER_NAME}-internal-api
+    profiles:
+      - sl-main
+    hostname: mp-sl-internal-api
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: internal-api
+
+    ports:
+      - 10000:10000
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      - redis
+
+    cpus: 1
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/main/internalApi/internalApi.server.js'"
+
+    restart: unless-stopped
+
+  ss-jobs:
+    container_name: mp-${SERVER_NAME}-ss-jobs
+    profiles:
+      - sl-main
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: ss-jobs
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      - redis
+
+    cpus: 1
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/ssJobs.js'"
+
+    restart: unless-stopped
+
+  i-server-info:
+    container_name: mp-${SERVER_NAME}-i-server-info
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: i-server-info
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/iServerInfo.js'"
+    restart: unless-stopped
+
+  i-server-heartbeat:
+    container_name: mp-${SERVER_NAME}-i-server-heartbeat
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: i-server-heartbeat
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/iServerHeartbeat.js'"
+    restart: unless-stopped
+
+  i-clients-listeners:
+    container_name: mp-${SERVER_NAME}-i-clients-listeners
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: i-clients-listeners
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/iClientsListeners.js'"
+    restart: unless-stopped
+
+  i-clients-migrations:
+    container_name: mp-${SERVER_NAME}-i-clients-migrations
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: i-clients-migrations
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/iClientsMigrations.js'"
+    restart: unless-stopped
+
+  i-datasets-listeners:
+    container_name: mp-${SERVER_NAME}-i-datasets-listeners
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: i-datasets-listeners
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/iDatasetsListeners.js'"
+    restart: unless-stopped
+
+  i-nats-listeners:
+    container_name: mp-${SERVER_NAME}-i-nats-listeners
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: i-nats-listeners
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/iNatsListeners.js'"
+    restart: unless-stopped
+
+  data-loader:
+    container_name: mp-${SERVER_NAME}-data-loader
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: data-loader
+      CLIENT_CONNECTION_IDLE_TIMEOUT: 20000
+      CLIENT_CONNECTION_WORK_MEM: '256kB'
+
+    volumes:
+      - ./wbLoader.json:/app/wbLoader.json:ro
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/dataLoader.js'"
+
+    restart: unless-stopped
+
+  data-processor:
+    container_name: mp-${SERVER_NAME}-data-processor
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: data-processor
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/dataProcessor.js'"
+
+    restart: unless-stopped
+
+  wb-loader:
+    container_name: mp-${SERVER_NAME}-wb-loader
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: wb-loader
+      CLIENT_CONNECTION_IDLE_TIMEOUT: 20000
+      CLIENT_CONNECTION_WORK_MEM: '256kB'
+
+    volumes:
+      - ./wbLoader.json:/app/wbLoader.json:ro
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/wbLoader.js'"
+
+    restart: unless-stopped
+
+  ozon-loader:
+    container_name: mp-${SERVER_NAME}-ozon-loader
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: ozon-loader
+      CLIENT_CONNECTION_IDLE_TIMEOUT: 20000
+      CLIENT_CONNECTION_WORK_MEM: '256kB'
+
+    volumes:
+      - ./wbLoader.json:/app/wbLoader.json:ro
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/ozonLoader.js'"
+
+    restart: unless-stopped
+
+  ss-updater:
+    container_name: mp-${SERVER_NAME}-ss-updater
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: ss-updater
+      WB_PLUS_WEB_APP_URL: ${WB_PLUS_WEB_APP_URL}
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 1
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/ssUpdater.js'"
+
+    restart: unless-stopped
+
+  ss-loader:
+    container_name: mp-${SERVER_NAME}-ss-loader
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: ss-loader
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 1
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/ssLoader.js'"
+
+    restart: unless-stopped
+
+  currencies-rates-parser:
+    container_name: mp-${SERVER_NAME}-currencies-rates-parser
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: ss-loader
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.3
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/currenciesRatesParser.js'"
+
+    restart: unless-stopped
+
+  i-support-listeners:
+    container_name: mp-${SERVER_NAME}-i-support-listeners
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: i-support-listeners
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/natsListeners/iSupportListeners.js'"
+    restart: unless-stopped
+
+  support-jobs:
+    container_name: mp-${SERVER_NAME}-support-jobs
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: support-jobs
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/supportJobs/supportJobs.js'"
+    restart: unless-stopped
+
+  i-wb-unit-calc-worker:
+    profiles:
+      - sl-instance
+
+    image: ${CI_REGISTRY}/back/back:${DOCKER_TAG}
+
+    env_file:
+      - path: .env
+      - path: .${SERVER_NAME}.env
+        required: false
+
+    environment:
+      REDIS_HOST: mp-${SERVER_NAME}-redis
+      APPLICATION_NAME: i-wb-unit-calc-worker
+
+    networks:
+      - mp-shared-net
+      - mp-instance-net
+
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-file: 5
+        max-size: 10m
+
+    command: "/bin/sh -c 'node ./src/wb/wbUnitCalc/runWorkers.js'"
+    restart: unless-stopped
+    deploy:
+      replicas: 3
+
+
+
+

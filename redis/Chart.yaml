@@ -1,0 +1,31 @@
+annotations:
+  artifacthub.io/category: database
+  artifacthub.io/changes: |
+    - kind: added
+      description: Initial release with Redis 7.2
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/links: |
+    - name: Redis Documentation
+      url: https://redis.io/docs
+  artifacthub.io/maintainers: |
+    - name: MageFleet Team
+      email: info@magefleet.com
+apiVersion: v2
+appVersion: "7.2"
+description: A Helm chart for Redis 7.2 with persistence and configurable memory policies
+home: https://redis.io
+icon: https://redis.io/wp-content/uploads/2024/04/Logotype.svg
+keywords:
+- redis
+- cache
+- database
+- keyvalue
+- in-memory
+maintainers:
+- email: info@magefleet.com
+  name: MageFleet Team
+name: redis
+sources:
+- https://github.com/redis/redis
+type: application
+version: 0.1.0
