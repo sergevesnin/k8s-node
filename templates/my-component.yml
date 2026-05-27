@@ -8,6 +8,12 @@ spec:
     stage:
       default: test
 
+ass
+kocoskco
+skdmksd
+
+asqsq
+
 ---
 # This is an example of a job using inputs
 # use variables with this syntax : $[[ inputs.xxx ]]
